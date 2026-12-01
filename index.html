@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コレナビ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: AIアシスタントの司令盤。数字は光り、説明は短く、根拠は必ず見える (ユーザー指定のHUD調)
+   IDEA: 運行管理盤。今月の着地予測と、次に出す1件だけを大きく示す
+   PICTURE: ホームの予測メーターと12か月の予測柱、ルートの「次の1件」カード
+   COLOUR and TYPE: 深緑の盤面、白い紙面、ライムの進捗、コーラルは警告のみ / Inter Tight + Noto Sans JP
+   LAYOUT: PCは左サイドバー、スマホは下タブ。各画面は要点→詳細の順 */
+:root{color-scheme:dark;--bg:#04080e;--paper:rgba(12,24,38,.66);--ink:#e2f6ff;--sub:#86a9bb;--line:rgba(90,210,255,.16);--g:#3fd6ff;--gd:#061220;--lime:#3fd6ff;--lime2:#8af3ff;--coral:#ff5d73;--soft:rgba(63,214,255,.10);--glow:0 0 18px rgba(63,214,255,.35)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.num,h1,h2,h3{font-family:"Inter Tight","Noto Sans JP",sans-serif;font-feature-settings:"tnum"}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+aside{background:var(--gd);color:#fff;padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.logo{font:700 24px/1 "Inter Tight",sans-serif;padding:0 10px 4px;display:flex;align-items:center;gap:10px}
+.logo svg{flex:none}
+.tag{font-size:12.5px;color:#bcd8cf;padding:0 10px 18px}
+aside a{color:#d4e7e0;text-decoration:none;padding:11px 12px;border-radius:10px;display:flex;gap:10px;align-items:center;font-size:15px}
+aside a:hover{background:rgba(255,255,255,.07)}
+aside a.on{background:var(--lime);color:#13201d;font-weight:700}
+aside a svg{width:18px;height:18px;flex:none}
+.side-foot{margin-top:auto;font-size:12px;color:#9fc0b5;padding:10px}
+main{padding:26px clamp(14px,3vw,40px) 90px;max-width:1180px;width:100%}
+section{display:none}section.on{display:block;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px;margin-bottom:16px}
+h1{font-size:clamp(26px,3.4vw,34px);line-height:1.1;margin:0;text-wrap:balance}
+h2{font-size:18px;margin:0 0 4px}
+h3{font-size:15px;margin:0 0 6px}
+.sub{color:var(--sub);font-size:13.5px;margin:2px 0 10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.span2{grid-column:span 2}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px}
+.hero{background:var(--gd);color:#fff;border:0;position:relative;overflow:hidden}
+.hero .sub{color:#bcd8cf}
+.hero .big{color:var(--lime)}
+.big{font:700 clamp(36px,5.4vw,56px)/1 "Inter Tight",sans-serif;color:var(--g);white-space:nowrap}
+.mid{font:700 clamp(22px,2.6vw,28px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.kpi .sub{margin:0 0 6px}
+.meter{height:10px;background:rgba(127,127,127,.18);border-radius:6px;overflow:hidden;position:relative;margin-top:10px}
+.meter i{display:block;height:100%;background:var(--lime2);border-radius:6px;transition:width .5s}
+.meter b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;padding:2px 9px;border-radius:20px;background:var(--soft);white-space:nowrap}
+.chip.hot{background:var(--lime);color:#13201d}
+.chip.warn{background:color-mix(in srgb,var(--coral) 16%,transparent);color:var(--coral)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cols{display:flex;align-items:flex-end;gap:6px;height:190px;padding-top:24px;position:relative}
+.cols div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative;cursor:default}
+.cols i{display:block;width:100%;max-width:38px;background:color-mix(in srgb,var(--g) 55%,transparent);border-radius:5px 5px 0 0;min-height:3px}
+.cols div.now i{background:var(--g)}
+.cols span{font-size:11.5px;color:var(--sub);margin-top:4px;white-space:nowrap}
+.cols em{position:absolute;bottom:calc(var(--h) + 24px);font-style:normal;font-size:11px;color:var(--sub);white-space:nowrap}
+.cols div:not(.lab) em{display:none}
+.cols div.lab em,.cols div:hover em{display:block;color:var(--ink);font-weight:600}
+.tline{position:absolute;left:0;right:0;border-top:1.5px dashed var(--coral);z-index:1}
+.tline span{position:absolute;right:0;top:-18px;font-size:11px;color:var(--coral);background:var(--paper);padding:0 4px}
+.rows .r{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:13.5px;padding:5px 0}
+.rows .r i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--g)}
+.rows .r b{text-align:right;white-space:nowrap;font-weight:600}
+.item{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.thumb{width:76px;height:76px;border-radius:12px;background:var(--soft);object-fit:cover;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--sub);font-size:22px}
+.nm{font-weight:700;font-size:14.5px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ev{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;margin-top:4px}
+.ev b{font:700 20px "Inter Tight",sans-serif;color:var(--g)}
+.ev small{color:var(--sub);font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button,.btn{font:500 14.5px "Noto Sans JP",sans-serif;min-height:44px;padding:0 15px;border-radius:11px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--g)}
+.pri{background:var(--gd)!important;color:#fff!important;border-color:var(--gd)!important}
+.lime{background:var(--lime)!important;color:#13201d!important;border-color:var(--lime2)!important}
+button.sm{min-height:36px;padding:0 11px;font-size:13px}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--lime2);outline-offset:2px}
+input,select,textarea{font:16px "Noto Sans JP",sans-serif;width:100%;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-size:13.5px;font-weight:500;margin:12px 0 4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{margin:0;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:22px;cursor:pointer;font-size:13.5px;background:var(--paper);min-height:40px}
+.seg input{width:auto;margin:0;accent-color:#00463c}
+.seg label:has(input:checked){background:var(--lime);border-color:var(--lime2);color:#13201d;font-weight:700}
+.next{border:2px solid var(--g)}
+.step{display:inline-flex;width:22px;height:22px;border-radius:50%;background:#fff;color:var(--gd);font-size:12px;font-weight:700;align-items:center;justify-content:center}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.cal div{padding:7px 2px;border-radius:9px;font-size:14px;min-height:58px;background:var(--paper);border:1px solid var(--line)}
+.cal .h{border:0;min-height:0;font-size:12px;color:var(--sub);background:none}
+.cal .x{background:none;border:0}
+.cal .e{background:var(--lime);color:#13201d;border-color:var(--lime2)}
+.cal .p{border:2px dashed var(--g)}
+.cal .t{outline:2px solid var(--coral)}
+.cal small{display:block;font-size:10.5px;line-height:1.2;margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.err{color:var(--coral);font-size:13.5px;white-space:pre-wrap}
+.why{font-size:12.5px;color:var(--sub);margin-top:8px}
+details summary{cursor:pointer;font-size:13.5px;color:var(--sub);margin-top:8px}
+code{overflow-wrap:anywhere;background:var(--soft);padding:1px 6px;border-radius:6px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--gd);color:#fff;padding:10px 18px;border-radius:24px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+.bnav{display:none}
+@media(max-width:900px){
+ .app{grid-template-columns:1fr}
+ aside{display:none}
+ .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--gd);z-index:10;padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
+ .bnav a{color:#cfe3dc;text-decoration:none;font-size:10.5px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;border-radius:10px;min-width:52px}
+ .bnav a.on{background:var(--lime);color:#13201d;font-weight:700}
+ .bnav svg{width:20px;height:20px}
+ .mtop{display:flex;align-items:center;gap:8px;font:700 20px "Inter Tight",sans-serif;color:var(--g);margin-bottom:10px}
+ .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:901px){.mtop{display:none}}
+@media(max-width:600px){.g2,.g3{grid-template-columns:1fr}.span2{grid-column:auto}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.item{grid-template-columns:60px minmax(0,1fr)}.thumb{width:60px;height:60px}.cols span{font-size:10px}.rows .r{grid-template-columns:6em minmax(0,1fr) 5em}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){section.on{animation:none}.meter i{transition:none}}
+
+/* ===== HUD テーマ ===== */
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(63,214,255,.14),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(60,120,255,.12),transparent 60%),var(--bg)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(63,214,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(63,214,255,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(circle at 50% 30%,#000 30%,transparent 80%)}
+body::after{content:"";position:fixed;left:0;right:0;height:140px;top:-140px;pointer-events:none;z-index:30;background:linear-gradient(180deg,transparent,rgba(63,214,255,.06),transparent);animation:scan 7s linear infinite}
+@keyframes scan{to{transform:translateY(calc(100vh + 140px))}}
+.app{position:relative;z-index:1}
+aside{background:linear-gradient(180deg,rgba(6,18,32,.95),rgba(4,10,18,.95));border-right:1px solid var(--line)}
+.logo{font-family:Orbitron,"Inter Tight",sans-serif;letter-spacing:.04em;color:#e2f6ff;text-shadow:var(--glow)}
+.mtop{font-family:Orbitron,"Inter Tight",sans-serif;color:var(--g);text-shadow:var(--glow)}
+aside a.on,.bnav a.on{background:rgba(63,214,255,.14)!important;color:#bff4ff!important;box-shadow:inset 2px 0 0 var(--g),var(--glow)}
+.card{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);position:relative;box-shadow:0 0 0 1px rgba(63,214,255,.04),0 10px 30px rgba(0,0,0,.35)}
+.card::before{content:"";position:absolute;inset:-1px;border-radius:16px;pointer-events:none;background:linear-gradient(135deg,rgba(63,214,255,.55),transparent 22%,transparent 78%,rgba(63,214,255,.35)) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;border:1px solid transparent}
+.hero{background:linear-gradient(135deg,rgba(10,40,64,.85),rgba(6,16,28,.9));display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}
+.big{color:#bff4ff!important;text-shadow:0 0 24px rgba(63,214,255,.55)}
+.mid{color:#e2f6ff}
+.ev b{color:var(--g);text-shadow:var(--glow)}
+.meter{background:rgba(63,214,255,.10)}
+.meter i{background:linear-gradient(90deg,#1a8cff,var(--g));box-shadow:0 0 12px rgba(63,214,255,.6)}
+.pri{background:linear-gradient(135deg,#1a8cff,#3fd6ff)!important;color:#021019!important;border-color:transparent!important;font-weight:700!important;box-shadow:0 0 16px rgba(63,214,255,.35)}
+.lime{background:rgba(63,214,255,.12)!important;color:#bff4ff!important;border-color:var(--g)!important}
+button,.btn{background:rgba(12,24,38,.7)}
+button:hover,.btn:hover{box-shadow:var(--glow)}
+.step{background:#021019;color:var(--g)}
+.chip.hot{background:rgba(63,214,255,.18);color:#bff4ff;box-shadow:inset 0 0 0 1px rgba(63,214,255,.5)}
+.seg label:has(input:checked){background:rgba(63,214,255,.16);border-color:var(--g);color:#bff4ff}
+.cols i{background:linear-gradient(180deg,rgba(63,214,255,.75),rgba(26,140,255,.25))}
+.cols div.now i{background:linear-gradient(180deg,#8af3ff,#1a8cff);box-shadow:0 0 14px rgba(63,214,255,.6)}
+.rows .r i{background:linear-gradient(90deg,rgba(26,140,255,.5),var(--g))}
+.cal .e{background:rgba(63,214,255,.16);color:#bff4ff;border-color:var(--g)}
+.cal .p{border:1.5px dashed var(--g)}
+.toast{background:rgba(6,18,32,.95);border:1px solid var(--g);box-shadow:var(--glow)}
+.bnav{background:rgba(4,10,18,.92);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
+input,select,textarea{background:rgba(4,10,18,.6)}
+.next{border:1px solid var(--g);box-shadow:0 0 30px rgba(63,214,255,.18)}
+/* リアクター */
+.reactor{width:170px;height:170px;position:relative}
+.reactor svg{width:100%;height:100%;overflow:visible}
+.reactor .r1{animation:spin 18s linear infinite;transform-origin:85px 85px}
+.reactor .r2{animation:spin 9s linear infinite reverse;transform-origin:85px 85px}
+.reactor .core{filter:drop-shadow(0 0 10px #3fd6ff)}
+.reactor b{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 26px Orbitron,sans-serif;color:#bff4ff;text-shadow:var(--glow)}
+.reactor b small{font:500 11px "Noto Sans JP",sans-serif;color:var(--sub);margin-top:2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* AIの声 */
+.ai{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.ai .orb{flex:none;width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#bff4ff,#3fd6ff 40%,#0a3a66 75%);box-shadow:0 0 18px rgba(63,214,255,.7);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 30px rgba(63,214,255,1);transform:scale(1.06)}}
+.ai p{margin:0;font-size:14.5px;line-height:1.7}
+.ai p::after{content:"▍";color:var(--g);animation:blink 1s steps(1) infinite}
+.ai p.done::after{content:""}
+@keyframes blink{50%{opacity:0}}
+.ailbl{font:600 11px Orbitron,sans-serif;letter-spacing:.12em;color:var(--g);margin-bottom:2px}
+.scanbar{height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--g),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:sweep 1.1s linear infinite;margin-top:10px;display:none}
+.scanbar.on{display:block}
+@keyframes sweep{from{background-position:-40% 0}to{background-position:140% 0}}
+.dockbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--sub);margin-bottom:12px}
+@media(max-width:600px){.hero{grid-template-columns:1fr}.reactor{width:130px;height:130px;margin:0 auto}}
+@media(prefers-reduced-motion:reduce){body::after,.reactor .r1,.reactor .r2,.ai .orb,.scanbar{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="logo"><svg width="28" height="28" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#e6f5c8"/><path d="M7 19l5-5 4 3 6-8" stroke="#00463c" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>コレナビ</div>
+  <div class="tag">楽天ROOMの運用アシスタント</div>
+  <nav id="side"></nav>
+  <div class="side-foot">予測は目安です。あなたの実績データを入れるほど正確になります。</div>
+</aside>
+<main>
+<div class="mtop"><svg width="24" height="24" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#00463c"/><path d="M7 19l5-5 4 3 6-8" stroke="#e6f5c8" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>コレナビ</div>
+
+<!-- ホーム -->
+<section id="home">
+  <div class="head"><div><h1 id="hTitle">今月の着地予測</h1><p class="sub" id="hSub"></p></div><a class="btn pri" href="#route">今日のルートを始める</a></div>
+  <div class="ai"><div class="orb"></div><div><div class="ailbl">NAVI ANALYSIS</div><p id="aiMsg"></p></div></div>
+  <div id="onboard"></div>
+  <div class="grid g3">
+    <div class="card hero span2"><div>
+      <p class="sub">今月の予測報酬（目標 <span id="hTarget"></span>）</p>
+      <div class="big num" id="hForecast">-</div>
+      <p class="sub" id="hRange" style="margin-top:8px"></p>
+      <div class="meter"><i id="hBar" style="width:0"></i></div>
+      <p class="sub" id="hGap" style="margin:10px 0 0"></p>
+    </div><div class="reactor" aria-hidden="true"><svg viewBox="0 0 170 170"><g class="r1" fill="none" stroke="#3fd6ff" stroke-opacity=".5"><circle cx="85" cy="85" r="80" stroke-dasharray="2 6"/><circle cx="85" cy="85" r="70" stroke-dasharray="40 12" stroke-width="2"/></g><g class="r2" fill="none" stroke="#8af3ff" stroke-opacity=".6"><circle cx="85" cy="85" r="58" stroke-dasharray="6 10" stroke-width="3"/></g><circle cx="85" cy="85" r="48" fill="none" stroke="rgba(63,214,255,.15)" stroke-width="7"/><circle class="core" id="rcArc" cx="85" cy="85" r="48" fill="none" stroke="#3fd6ff" stroke-width="7" stroke-linecap="round" transform="rotate(-90 85 85)" stroke-dasharray="0 302"/></svg><b><span id="rcPct" class="num">0%</span><small>目標達成予測</small></b></div></div>
+    <div class="card kpi">
+      <p class="sub">目標に必要な1日のコレ数</p>
+      <div class="mid num" id="hNeed">-</div>
+      <p class="sub" id="hNeedSub" style="margin-top:6px"></p>
+      <p class="sub">今日のコレ</p>
+      <div class="mid num" id="hToday">0</div>
+      <div class="meter"><i id="hTodayBar" style="width:0"></i></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card">
+      <h2>12か月の予測</h2>
+      <p class="sub">今のペースを続けた場合。季節指数とアカウントの成長を反映。点線は目標。</p>
+      <div class="cols" id="fcChart"></div>
+    </div>
+    <div class="card">
+      <h2>今月伸びるジャンル</h2>
+      <p class="sub">季節指数（1.00が年平均）。来月の上昇も先回りの目安に。</p>
+      <div class="rows" id="seasonRows"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>この予測の根拠</h2>
+    <div class="scroll"><table id="basis"></table></div>
+    <p class="why">予測報酬 = 月のコレ数 × 売れる確率（100コレあたりの売上件数）× 1件あたりの平均報酬 × 季節指数。売れる確率は、分析画面で売上CSVを取り込むと実績値に置き換わります。</p>
+  </div>
+</section>
+
+<!-- リサーチ -->
+<section id="research">
+  <div class="head"><div><h1>商品リサーチ</h1><p class="sub">ジャンルを選んで調査。1回の投稿でどれだけ稼げそうか（期待値）の順に並べます。</p></div></div>
+  <div class="card">
+    <h3>調べるジャンル（最大4つ）</h3>
+    <div class="seg" id="genreSeg"></div>
+    <div class="grid g3" style="margin-top:4px">
+      <div><label for="rMode">季節の見方</label><select id="rMode"><option value="0">今月の需要で評価</option><option value="1">来月を先回りして評価</option></select></div>
+      <div><label for="rMin">価格の下限（円）</label><input id="rMin" type="number" inputmode="numeric"></div>
+      <div><label for="rMax">価格の上限（円）</label><input id="rMax" type="number" inputmode="numeric"></div>
+    </div>
+    <div class="btns"><button class="pri" id="runBtn">リサーチ開始</button><button id="demoBtn">サンプルデータで試す</button><button class="lime" id="addTop">上位をルートに追加</button></div>
+    <div class="scanbar" id="scan"></div><p class="err" id="resErr"></p><p class="sub" id="resInfo"></p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="head" style="margin:0"><h2>調査結果</h2><select id="sortSel" style="width:auto"><option value="ev">期待値の高い順</option><option value="reward">1件の報酬が高い順</option><option value="demand">売れやすい順</option><option value="mom">勢いのある順</option></select></div>
+    <div id="resList"></div>
+    <details><summary>点数の出し方</summary><p class="why">売れやすさ = レビュー件数（多いほど実際に売れている）× 平均評価。勢い = 前回の調査からのレビューの増え方（1日あたり）で、同じ商品を2回以上調べると出ます。期待値（100コレあたり）= あなたの売れる確率 × 売れやすさ（調査結果の平均を1とした比）× 季節指数 × 勢い × 1件の報酬。1件の報酬 = 価格 × 料率（上限1,000円）＋ランクボーナス。</p></details>
+  </div>
+</section>
+
+<!-- ルート -->
+<section id="route">
+  <div class="head"><div><h1>今日のルート</h1><p class="sub">コピー → ROOMで開く → 自分で投稿 → 完了。投稿といいねは必ず自分の手で。</p></div><div class="chip" id="rCount"></div></div>
+  <div class="dockbar"><span>PCでは、ROOMとXがツールの横に小窓で開きます（毎回同じ小窓を使い回し）。</span><button class="sm" id="dockRoom">ROOMの小窓を開く</button><button class="sm" id="dockX">Xの小窓を開く</button></div>
+  <div class="grid g3">
+    <div class="span2" id="nextBox"></div>
+    <div class="card">
+      <h2>いいね周り</h2>
+      <p class="sub">商品いいねは1時間300・1日800が目安。押した数を記録して上限を避けます。</p>
+      <div class="grid g2">
+        <div><p class="sub">この1時間</p><div class="mid num" id="lHour">0</div><div class="meter"><i id="lHourBar"></i></div></div>
+        <div><p class="sub">今日</p><div class="mid num" id="lDay">0</div><div class="meter"><i id="lDayBar"></i></div></div>
+      </div>
+      <p class="sub" id="lReset" style="margin-top:8px"></p>
+      <div class="btns"><button class="sm pri" data-l="10">+10</button><button class="sm pri" data-l="50">+50</button><button class="sm" data-l="-10">-10</button></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>このあとの行き先</h2><div id="todayList"></div>
+    <div class="btns"><button id="promptBtn">AI用の紹介文プロンプトをコピー</button></div>
+  </div>
+</section>
+
+<!-- 分析 -->
+<section id="analysis">
+  <div class="head"><div><h1>実績の分析</h1><p class="sub">楽天アフィリエイトの成果レポート（CSV）を取り込むと、何がいつ売れたかを分析し、予測を実績で補正します。</p></div></div>
+  <div class="card">
+    <label for="csvIn">成果レポートのCSV（Shift_JISでもUTF-8でもOK）</label>
+    <input id="csvIn" type="file" accept=".csv,text/csv">
+    <div id="mapBox"></div>
+    <p class="sub" id="csvInfo"></p>
+  </div>
+  <div class="grid g4" style="margin-top:14px" id="aKpi"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h2>月別の報酬</h2><p class="sub">6か月分そろうと、あなた自身の季節指数として予測に使います。</p><div class="cols" id="aMonth"></div></div>
+    <div class="card"><h2>価格帯別 1件あたり報酬</h2><p class="sub">投稿する価格帯を決める根拠に。</p><div class="rows" id="aPrice"></div></div>
+    <div class="card"><h2>曜日別の売上件数</h2><div class="rows" id="aWeek"></div></div>
+    <div class="card"><h2>楽天の特売日の効果</h2><p class="sub">5と0の日・1日・18日と、それ以外の日の1日あたり売上件数。</p><div class="rows" id="aDay"></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>わかったこと</h2><ul id="aInsight"></ul></div>
+</section>
+
+<!-- カレンダー -->
+<section id="calendar">
+  <div class="head"><div><h1>売れる日カレンダー</h1><p class="sub">色付きが買われやすい日、点線がその前日。前日に投稿を厚めにしておくと、当日に見てもらいやすい。</p></div>
+  <div class="btns" style="margin:0"><button class="sm" id="calPrev">前の月</button><b id="calTitle" class="num" style="align-self:center"></b><button class="sm" id="calNext">次の月</button></div></div>
+  <div class="card"><div class="cal" id="cal"></div></div>
+  <div class="card" style="margin-top:14px">
+    <label for="evIn">お買い物マラソン・楽天スーパーSALEの期間（楽天のイベントページで確認して1行に1つ）</label>
+    <textarea id="evIn" placeholder="2026-12-04〜2026-12-11 スーパーSALE"></textarea>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section id="settings">
+  <div class="head"><div><h1>設定</h1><p class="sub">データはこのブラウザだけに保存されます。</p></div></div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>目標と運用ペース</h2>
+      <div class="grid g2">
+        <div><label for="sTarget">月の目標報酬（円）</label><input id="sTarget" type="number" inputmode="numeric"></div>
+        <div><label for="sGoal">1日のコレ目標</label><input id="sGoal" type="number" inputmode="numeric"></div>
+        <div><label for="sCvr">売れる確率（100コレあたり売上件数）</label><input id="sCvr" type="number" step="0.1" inputmode="decimal"></div>
+        <div><label for="sGrowth">月ごとの成長率（%）</label><input id="sGrowth" type="number" step="1" inputmode="numeric"></div>
+        <div><label for="sRank">ROOMランク</label><select id="sRank"><option>E</option><option>D</option><option>C</option><option>B</option><option>A</option><option>S</option></select></div>
+        <div><label for="sRev">最低レビュー件数</label><input id="sRev" type="number" inputmode="numeric"></div>
+      </div>
+      <p class="why">売れる確率と成長率は、実績がないうちの仮の値です。売上CSVを取り込むと売れる確率は実績値に変わります。</p>
+    </div>
+    <div class="card">
+      <h2>楽天API</h2>
+      <p class="sub">楽天ウェブサービスで無料登録。アプリの「許可するWebサイト」にこのページのドメインを登録してください。</p>
+      <p style="font-size:13.5px">このページ: <code id="origin"></code></p>
+      <label for="sApp">アプリID</label><input id="sApp" autocomplete="off">
+      <label for="sKey">アクセスキー</label><input id="sKey" autocomplete="off" type="password">
+      <label for="sAff">アフィリエイトID（任意）</label><input id="sAff" autocomplete="off">
+      <label for="sRoom">自分のmy ROOMのURL（X投稿のリンク先）</label><input id="sRoom" autocomplete="off">
+      <details><summary>APIのURLを変更する</summary><input id="sEnd" style="margin-top:6px"></details>
+    </div>
+  </div>
+  <div class="btns"><button class="pri" id="saveBtn">設定を保存</button></div>
+  <div class="card" style="margin-top:14px">
+    <h2>データの引っ越し</h2>
+    <p class="sub">別の端末に移すときは書き出して、移動先で読み込み。アクセスキーは含まれません。</p>
+    <textarea id="dataBox"></textarea>
+    <div class="btns"><button id="expBtn">書き出す</button><button id="impBtn">読み込む</button><button id="resetBtn" style="color:var(--coral)">全部消す</button></div>
+  </div>
+</section>
+</main>
+</div>
+<nav class="bnav" id="bnav"></nav>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KEY='korenavi.v2',OLD='roomnavi.v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen=n=>'¥'+Math.round(n||0).toLocaleString('ja-JP');
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>ymd(new Date());
+const MON=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+
+/* ---------- 季節指数（一般的な季節の傾向をもとにした初期値。年平均=1に正規化） ---------- */
+const GENRES=[
+ {id:'kitchen',n:'キッチン便利',kw:['キッチン 便利グッズ','保存容器'],s:[1,1,1,1,1,1,1,1,1,1,1.05,1.1]},
+ {id:'storage',n:'収納・新生活',kw:['収納ボックス','新生活 家具'],s:[1.1,1.3,1.5,1.3,1,.9,.9,.9,.9,.9,.9,1]},
+ {id:'clean',n:'掃除・大掃除',kw:['掃除グッズ','大掃除'],s:[.9,.9,1.1,1,1,1,.9,.9,.9,.9,1.1,1.6]},
+ {id:'warm',n:'暖房・加湿',kw:['加湿器','着る毛布'],s:[1.5,1.2,.7,.4,.3,.3,.3,.4,.7,1.3,1.9,2]},
+ {id:'cool',n:'冷感・夏家電',kw:['ハンディファン','冷感 寝具'],s:[.3,.3,.5,.9,1.5,2,2.2,1.8,.9,.4,.3,.3]},
+ {id:'uv',n:'日傘・UV',kw:['日傘','日焼け止め'],s:[.4,.5,.9,1.4,1.7,1.7,1.6,1.3,.9,.6,.4,.4]},
+ {id:'gift',n:'季節ギフト',kw:['ギフト スイーツ','プレゼント'],s:[.8,1.4,1,.9,1.4,1.2,1.1,.9,.8,.8,1,1.6]},
+ {id:'food',n:'年末年始・グルメ',kw:['お取り寄せ グルメ','おせち'],s:[.8,.6,.6,.6,.7,.7,.8,.9,.8,.9,1.6,2]},
+ {id:'furusato',n:'ふるさと納税',kw:['ふるさと納税'],s:[.5,.5,.6,.6,.7,.8,.9,.9,1.1,1.1,1.6,2.8]},
+ {id:'bousai',n:'防災',kw:['防災グッズ','非常食'],s:[.9,.9,1.4,1,.9,1,1,1.3,1.6,.8,.7,.7]},
+ {id:'kids',n:'入学・子ども',kw:['入学準備','子供 収納'],s:[1.5,1.7,1.5,1,.8,.9,1,.9,.8,.8,.8,.8]},
+ {id:'beauty',n:'美容・スキンケア',kw:['スキンケア','ヘアケア'],s:[1,1,1,1,1,1,1,1,1,1,1.1,1.1]},
+ {id:'outdoor',n:'アウトドア',kw:['キャンプ用品'],s:[.6,.6,.9,1.3,1.5,1.2,1.3,1.3,1.2,1.1,.8,.6]}
+];
+GENRES.forEach(g=>{const m=g.s.reduce((a,b)=>a+b,0)/12;g.s=g.s.map(v=>v/m)});
+const G=id=>GENRES.find(g=>g.id===id)||GENRES[0];
+
+const DEF={settings:{appId:'',accessKey:'',affId:'',myRoom:'',endpoint:'https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20220601',genres:['kitchen','storage','clean'],min:1500,max:12000,minRev:30,goal:20,target:50000,cvr:1,growth:8,rank:'C',mode:0},queue:[],history:{},posts:[],snaps:{},results:[],sales:[],likes:{day:'',dayCount:0,hourStart:0,hourCount:0},events:'',onboarded:false};
+let S;
+const clone=o=>JSON.parse(JSON.stringify(o));
+try{S=JSON.parse(localStorage.getItem(KEY)||'null');if(!S){const o=JSON.parse(localStorage.getItem(OLD)||'null');S=clone(DEF);if(o){S.queue=o.queue||[];S.history=o.history||{};S.events=o.events||''}}S=Object.assign(clone(DEF),S);S.settings=Object.assign(clone(DEF.settings),S.settings||{})}catch(e){S=clone(DEF)}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const toast=t=>{const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),1700)};
+const copy=async t=>{try{await navigator.clipboard.writeText(t);toast('コピーしました')}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('コピーしました')}catch(_){toast('コピーできませんでした')}a.remove()}};
+
+/* ---------- ナビ ---------- */
+const ICON={home:'<path d="M3 10l7-6 7 6v7H3z"/>',research:'<circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/>',route:'<path d="M4 16c3 0 3-12 6-12s3 12 6 12"/><circle cx="4" cy="16" r="1.5"/><circle cx="16" cy="16" r="1.5"/>',analysis:'<path d="M3 17V9M8 17V4M13 17v-6M18 17V7"/>',calendar:'<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/>',settings:'<circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3M4.3 4.3l2 2M13.7 13.7l2 2M4.3 15.7l2-2M13.7 6.3l2-2"/>'};
+const VIEWS=[['home','ホーム'],['research','リサーチ'],['route','ルート'],['analysis','分析'],['calendar','カレンダー'],['settings','設定']];
+const nav=VIEWS.map(([v,n])=>`<a href="#${v}" data-v="${v}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[v]}</svg><span>${n}</span></a>`).join('');
+$('side').innerHTML=nav;$('bnav').innerHTML=nav;
+
+/* ---------- 計算の土台 ---------- */
+const bonus={E:0,D:0,C:0,B:1,A:2,S:3};
+const reward=it=>Math.min(1000,it.price*it.rate/100)+it.price*(bonus[S.settings.rank]||0)/100;
+const demand=it=>Math.log10((it.reviewCount||0)+1)*((it.review||0)/5);
+function momentum(code){const s=S.snaps[code];if(!s||s.length<2)return null;const a=s[0],b=s[s.length-1];const days=(b[0]-a[0])/864e5;if(days<1)return null;return Math.max(0,(b[1]-a[1])/days)}
+const momFactor=pd=>pd==null?1:1+Math.min(.5,Math.log10(1+pd)/2);
+function personalSeason(){
+  const by={};S.sales.forEach(x=>{const m=x.date.slice(0,7);by[m]=(by[m]||0)+x.reward});
+  const ks=Object.keys(by);if(ks.length<6)return null;
+  const mm=Array(12).fill(0),cnt=Array(12).fill(0);ks.forEach(k=>{const i=+k.slice(5,7)-1;mm[i]+=by[k];cnt[i]++});
+  const avg=ks.reduce((a,k)=>a+by[k],0)/ks.length;
+  return mm.map((v,i)=>cnt[i]?(v/cnt[i])/avg:1);
+}
+function seasonIdx(month){
+  const gs=S.settings.genres.length?S.settings.genres:['kitchen'];
+  const base=gs.reduce((a,id)=>a+G(id).s[month],0)/gs.length;
+  const ps=personalSeason();return ps?(base+ps[month])/2:base;
+}
+function cvrInfo(){
+  const since=Date.now()-60*864e5,d0=ymd(new Date(since));
+  const posts=S.posts.filter(p=>p.d>=d0).length;
+  const sales=S.sales.filter(x=>x.date>=d0).reduce((a,x)=>a+(x.qty||1),0);
+  if(posts>=50&&sales>=3)return{v:sales/posts*100,real:true,posts,sales};
+  return{v:+S.settings.cvr||1,real:false,posts,sales};
+}
+function avgReward(){
+  const pool=[...S.queue,...S.results].filter(x=>x.price);
+  if(S.sales.length>=5)return{v:S.sales.reduce((a,x)=>a+x.reward,0)/S.sales.reduce((a,x)=>a+(x.qty||1),0),src:'売上CSVの実績'};
+  if(pool.length)return{v:pool.reduce((a,b)=>a+reward(b),0)/pool.length,src:'ルートとリサーチの商品の平均'};
+  return{v:120,src:'仮の値（3,000円×料率4%）'};
+}
+function pace(){
+  const d0=ymd(new Date(Date.now()-14*864e5));const n=S.posts.filter(p=>p.d>d0).length;
+  return n>=10?{v:n/14,real:true}:{v:+S.settings.goal,real:false};
+}
+function forecastMonth(offset){
+  const now=new Date(),d=new Date(now.getFullYear(),now.getMonth()+offset,1);
+  const days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  const c=cvrInfo().v*Math.pow(1+(+S.settings.growth||0)/100,offset);
+  const p=pace().v;
+  return{month:d.getMonth(),year:d.getFullYear(),posts:p*days,v:p*days*c/100*avgReward().v*seasonIdx(d.getMonth()),c};
+}
+
+/* ---------- 柱グラフ（1系列、ホバーで値） ---------- */
+function colChart(el,data,target){
+  const H=150,vmax=Math.max(...data.map(d=>d.v),1e-9);
+  const showT=target&&target<=vmax*1.6,mx=(showT?Math.max(vmax,target):vmax)*1.1;
+  const peak=data.findIndex(d=>d.v===vmax);
+  let h=data.map((d,i)=>{const px=Math.max(3,d.v/mx*H);const lab=d.now||i===peak||i===data.length-1;return `<div class="${d.now?'now':''} ${lab?'lab':''}" style="--h:${px}px" title="${esc(d.t)}"><em>${esc(yen(d.v))}</em><i style="height:${px}px"></i><span>${esc(d.l)}</span></div>`}).join('');
+  if(showT)h=`<div class="tline" style="bottom:${target/mx*H+20}px"><span>目標 ${esc(yen(target))}</span></div>`+h;
+  $(el).innerHTML=h+(target&&!showT?`<p class="sub" style="position:absolute;top:0;left:0;margin:0">目標 ${esc(yen(target))} はこのグラフの上の外側</p>`:'');
+}
+
+/* ---------- ホーム ---------- */
+function renderHome(){
+  const now=new Date(),m=now.getMonth(),tg=+S.settings.target||50000;
+  const f=forecastMonth(0),cv=cvrInfo(),ar=avgReward(),pc=pace(),si=seasonIdx(m);
+  $('hSub').textContent=`${now.getFullYear()}年${m+1}月・季節指数 ${si.toFixed(2)}・${cv.real?'実績ベース':'仮の値を含む予測'}`;
+  $('hTarget').textContent=yen(tg);
+  $('hForecast').textContent=yen(f.v);
+  $('hRange').textContent=`幅を持たせると ${yen(f.v*.6)} 〜 ${yen(f.v*1.4)}`;
+  $('hBar').style.width=Math.min(100,f.v/tg*100)+'%';{const pct=Math.min(100,f.v/tg*100);$('rcArc').setAttribute('stroke-dasharray',`${pct/100*301.6} 302`);$('rcPct').textContent=Math.round(f.v/tg*100)+'%'}
+  const thisMonth=today().slice(0,7);const actual=S.sales.filter(x=>x.date.startsWith(thisMonth)).reduce((a,x)=>a+x.reward,0);
+  $('hGap').textContent=(f.v>=tg?'このペースで目標に届く見込み。':`目標まであと ${yen(tg-f.v)}。`)+(actual?` 今月の確定分 ${yen(actual)}。`:'');
+  const days=new Date(now.getFullYear(),m+1,0).getDate();
+  const needPosts=tg/(cv.v/100*ar.v*si)/days;
+  $('hNeed').textContent=isFinite(needPosts)?Math.ceil(needPosts)+'件/日':'-';
+  $('hNeedSub').textContent=needPosts>200?'1日の上限200件を超えるため、単価・売れる確率を上げる必要あり':`今の設定 ${S.settings.goal}件/日`;
+  const tc=S.posts.filter(p=>p.d===today()).length;
+  $('hToday').textContent=`${tc} / ${S.settings.goal}`;$('hTodayBar').style.width=Math.min(100,tc/S.settings.goal*100)+'%';
+  // 12か月
+  const fs=Array.from({length:12},(_,i)=>forecastMonth(i));
+  colChart('fcChart',fs.map((x,i)=>({l:MON[x.month],v:x.v,now:i===0,t:`${x.year}年${MON[x.month]} 予測 ${yen(x.v)}`})),tg);
+  // ジャンル
+  const nm=(m+1)%12;
+  const rows=GENRES.map(g=>({g,v:g.s[m],nx:g.s[nm]})).sort((a,b)=>b.v-a.v).slice(0,7);const rmx=Math.max(...rows.map(r=>r.v));
+  $('seasonRows').innerHTML=rows.map(r=>`<div class="r" title="今月 ${r.v.toFixed(2)} / 来月 ${r.nx.toFixed(2)}"><span>${esc(r.g.n)}</span><i style="width:${r.v/rmx*100}%"></i><b>${r.v.toFixed(2)}${r.nx>r.v*1.1?' ↑':''}</b></div>`).join('');
+  // 根拠
+  $('basis').innerHTML=`<tr><th>項目</th><th class="n">値</th><th>出どころ</th></tr>
+  <tr><td>月のコレ数</td><td class="n">${Math.round(f.posts).toLocaleString()}件</td><td>${pc.real?'直近14日の実績ペース':'1日の目標×日数（実績が10件たまると実績に切替）'}</td></tr>
+  <tr><td>売れる確率</td><td class="n">${cv.v.toFixed(2)}件/100コレ</td><td>${cv.real?`直近60日：${cv.posts}コレで${cv.sales}件`:'仮の値（設定で変更可。売上CSVで実績に切替）'}</td></tr>
+  <tr><td>1件あたりの平均報酬</td><td class="n">${yen(ar.v)}</td><td>${esc(ar.src)}</td></tr>
+  <tr><td>季節指数</td><td class="n">${si.toFixed(2)}</td><td>選んだジャンルの今月の指数${personalSeason()?'と、あなたの過去の月別売上の平均':'（一般的な季節の傾向をもとにした初期値）'}</td></tr>`;
+  // オンボーディング
+  $('onboard').innerHTML=S.onboarded?'':`<div class="card" style="margin-bottom:14px;border:2px solid var(--lime2)"><h2>はじめに</h2><p class="sub">1. 設定で目標と1日のコレ数を決める　2. リサーチで商品を集める　3. ルートに沿って毎日投稿する　4. 月末に成果レポートのCSVを分析に入れる</p><div class="btns"><a class="btn pri" href="#research">サンプルで試してみる</a><button id="obClose">閉じる</button></div></div>`;
+  if($('obClose'))$('obClose').onclick=()=>{S.onboarded=true;save();renderHome()};
+}
+
+/* ---------- リサーチ ---------- */
+function shortName(n){return String(n).replace(/【[^】]*】|\[[^\]]*\]|［[^］]*］|＼[^／]*／|★|☆|送料無料|ポイント\d+倍|楽天\d+位|あす楽|クーポン[^ 　]*/g,' ').replace(/\s+/g,' ').trim().slice(0,40)}
+function norm(raw,kw,genre){const it=raw.Item||raw;const img=(it.mediumImageUrls||[])[0];return{code:it.itemCode,name:it.itemName,price:+it.itemPrice||0,rate:+it.affiliateRate||0,pointRate:+it.pointRate||1,review:+it.reviewAverage||0,reviewCount:+it.reviewCount||0,url:it.itemUrl,affUrl:it.affiliateUrl||'',img:typeof img==='string'?img:(img&&img.imageUrl)||'',shop:it.shopName||'',kw,genre}}
+async function callApi(kw,sort,genre){
+  const s=S.settings;
+  const p=new URLSearchParams({applicationId:s.appId,keyword:kw,hits:'30',page:'1',sort,format:'json',formatVersion:'2',availability:'1',imageFlag:'1'});
+  if(s.min)p.set('minPrice',s.min);if(s.max)p.set('maxPrice',s.max);if(s.affId)p.set('affiliateId',s.affId);
+  let res;
+  try{res=await fetch(s.endpoint+'?'+p,{headers:{accessKey:s.accessKey}})}catch(e){p.set('accessKey',s.accessKey);res=await fetch(s.endpoint+'?'+p)}
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(`${res.status} ${j.error||''} ${j.error_description||j.message||''}`.trim());
+  return(j.Items||[]).map(x=>norm(x,kw,genre));
+}
+async function research(){
+  const s=S.settings;$('resErr').textContent='';
+  if(!s.appId||!s.accessKey){$('resErr').textContent='設定でアプリIDとアクセスキーを入れてください。先に「サンプルデータで試す」でも流れを確認できます。';return}
+  const jobs=[];s.genres.forEach(id=>{const g=G(id);g.kw.slice(0,2).forEach(kw=>['-reviewCount','-affiliateRate'].forEach(so=>jobs.push([kw,so,id])))});
+  const all=new Map();$('runBtn').disabled=true;$('scan').classList.add('on');
+  try{for(let i=0;i<jobs.length;i++){const[kw,so,id]=jobs[i];$('resInfo').textContent=`調査中 ${i+1}/${jobs.length}：${kw}`;(await callApi(kw,so,id)).forEach(it=>all.set(it.code,it));await new Promise(r=>setTimeout(r,1100))}finish([...all.values()])}
+  catch(e){$('resErr').textContent='取得できませんでした：'+e.message+'\n原因の候補：許可するWebサイトにこのページのドメインが未登録／キーの貼り間違い／外部通信できない場所で開いている（GitHub Pagesなど自分のサイトに置いて使う）';$('resInfo').textContent=''}
+  finally{$('runBtn').disabled=false;$('scan').classList.remove('on')}
+}
+function finish(items,sample){
+  const now=Date.now(),cut=now-30*864e5,inQ=new Set(S.queue.map(q=>q.code));
+  items.forEach(it=>{const a=S.snaps[it.code]||[];if(!a.length||now-a[a.length-1][0]>36e5)a.push([now,it.reviewCount]);S.snaps[it.code]=a.slice(-5)});
+  const ok=items.filter(it=>it.reviewCount>=S.settings.minRev&&!(S.history[it.code]>cut)&&!inQ.has(it.code));
+  score(ok);S.results=ok;save();
+  $('resInfo').textContent=`${items.length}件を調べ、条件に合う${ok.length}件${sample?'（サンプルデータ）':''}。`;
+  renderRes();renderHome();
+}
+function score(list){
+  const mean=list.reduce((a,b)=>a+demand(b),0)/(list.length||1)||1;
+  const m=(new Date().getMonth()+(+S.settings.mode))%12,c=cvrInfo().v;
+  list.forEach(it=>{it.reward=reward(it);it.dem=demand(it)/mean;it.mom=momentum(it.code);it.si=G(it.genre).s[m];it.ev=c*it.dem*it.si*momFactor(it.mom)*it.reward});
+}
+function itemHtml(it,btns){
+  const th=it.img?`<img class="thumb" src="${esc(it.img)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'thumb',textContent:'・'}))">`:`<div class="thumb">${esc((it.name||'?').slice(0,1))}</div>`;
+  return `<div class="item">${th}<div><div class="nm">${esc(it.name)}</div>
+  <div class="ev"><span><b class="num">${yen(it.ev)}</b> <small>100コレあたり期待値</small></span><span><b class="num" style="font-size:16px">${yen(it.reward)}</b> <small>1件の報酬</small></span></div>
+  <div class="chips"><span class="chip">${yen(it.price)}</span><span class="chip">料率${it.rate}%</span><span class="chip">★${(+it.review).toFixed(2)}・${(+it.reviewCount).toLocaleString()}件</span><span class="chip ${it.si>=1.2?'hot':it.si<.7?'warn':''}">季節${(+it.si).toFixed(2)}</span>${it.mom!=null?`<span class="chip hot">勢い +${it.mom.toFixed(1)}件/日</span>`:''}${it.pointRate>1?`<span class="chip">P${it.pointRate}倍</span>`:''}<span class="chip">${esc(G(it.genre).n)}</span></div>
+  <div class="btns" style="margin-top:4px">${btns}</div></div></div>`;
+}
+function renderRes(){
+  const k=$('sortSel').value,f={ev:x=>x.ev,reward:x=>x.reward,demand:x=>x.dem,mom:x=>x.mom||0}[k];
+  S.results.sort((a,b)=>f(b)-f(a));
+  $('resList').innerHTML=S.results.slice(0,60).map((it,i)=>itemHtml(it,`<button class="sm" data-add="${i}">ルートに追加</button><a class="btn sm" href="${esc(it.url)}" target="_blank" rel="noopener">商品ページ</a>`)).join('')||'<p class="sub">まだ結果がありません。ジャンルを選んで「リサーチ開始」。</p>';
+}
+function genreSeg(){const m=new Date().getMonth();$('genreSeg').innerHTML=GENRES.map(g=>`<label><input type="checkbox" value="${g.id}" ${S.settings.genres.includes(g.id)?'checked':''}>${esc(g.n)} <small class="num">${g.s[m].toFixed(1)}</small></label>`).join('')}
+
+/* ---------- 紹介文 ---------- */
+function makeComment(it){
+  const kw=(it.kw||'').split(/\s+/)[0]||'おすすめ';
+  const hooks=[`${kw}で迷ったら、まずこれをチェック`,`${kw}を探してる人に見てほしい`,`レビュー${it.reviewCount.toLocaleString()}件の${kw}`,`毎日がちょっとラクになりそうな${kw}`];
+  const h=hooks[(String(it.code).length+it.price)%hooks.length];
+  return [h,'',shortName(it.name),`・レビュー${it.reviewCount.toLocaleString()}件 / 平均★${(+it.review).toFixed(2)}`,`・${it.price.toLocaleString()}円${it.pointRate>1?` / ポイント${it.pointRate}倍`:''}`,'','気になる人はレビューも見てから決めてね','',['#'+kw,'#楽天ROOM','#楽天市場','#おすすめ','#'+G(it.genre).n.split('・')[0]].filter((v,i,a)=>a.indexOf(v)===i).join(' ')].join('\n');
+}
+function xText(it){const kw=(it.kw||'').split(/\s+/)[0]||'おすすめ';return `${kw}で探してる人へ\n\n${shortName(it.name).slice(0,34)}\nレビュー${it.reviewCount.toLocaleString()}件・★${(+it.review).toFixed(1)}／${it.price.toLocaleString()}円${it.pointRate>1?`／P${it.pointRate}倍`:''}\n\n#楽天ROOM #${kw} #PR`}
+const xUrl=it=>'https://x.com/intent/post?text='+encodeURIComponent(xText(it))+'&url='+encodeURIComponent(it.affUrl||S.settings.myRoom||it.url);
+const roomUrl=it=>'https://room.rakuten.co.jp/mix?itemcode='+encodeURIComponent(it.code)+'&scid=we_room_upc60';
+function addToQueue(it){it.status='todo';it.comment=makeComment(it);S.queue.push(it)}
+
+/* ---------- ルート ---------- */
+function renderRoute(){
+  const todo=S.queue.filter(q=>q.status==='todo');score(todo);
+  const tc=S.posts.filter(p=>p.d===today()).length;
+  $('rCount').textContent=`今日 ${tc}/${S.settings.goal}件・残り${todo.length}件`;
+  if(!todo.length){$('nextBox').innerHTML='<div class="card next"><h2>ルートが空です</h2><p class="sub">リサーチで商品を集めて、上位をルートに追加してください。</p><a class="btn pri" href="#research">リサーチへ</a></div>';$('todayList').innerHTML='';return}
+  const it=todo[0];
+  $('nextBox').innerHTML=`<div class="card next"><p class="sub" style="margin:0">次の1件</p>${itemHtml(it,'')}
+  <label for="cmt">紹介文（自由に直してOK・使ったふりはしない）</label><textarea id="cmt">${esc(it.comment)}</textarea>
+  <div class="btns"><button class="pri" id="cpBtn"><span class="step">1</span>紹介文をコピー</button><a class="btn pri" data-dock="room" href="${esc(roomUrl(it))}" target="_blank" rel="noopener"><span class="step">2</span>ROOMで開く</a><button class="pri" id="doneBtn"><span class="step">3</span>投稿した</button></div>
+  <div class="btns"><a class="btn" data-dock="x" href="${esc(xUrl(it))}" target="_blank" rel="noopener">Xにも投稿（無料）</a><button id="skipBtn">あとで</button><a class="btn" data-dock="room" href="${esc(it.url)}" target="_blank" rel="noopener">商品ページ</a></div></div>`;
+  $('cmt').oninput=e=>{it.comment=e.target.value;save()};
+  $('cpBtn').onclick=()=>copy($('cmt').value);
+  $('doneBtn').onclick=()=>{it.status='done';S.history[it.code]=Date.now();S.posts.push({d:today(),code:it.code,genre:it.genre,price:it.price});S.posts=S.posts.slice(-3000);S.queue=S.queue.filter(q=>q.status==='todo');save();renderAll();toast('完了！次へ')};
+  $('skipBtn').onclick=()=>{S.queue.splice(S.queue.indexOf(it),1);S.queue.push(it);save();renderRoute()};
+  $('todayList').innerHTML=todo.length>1?todo.slice(1,40).map(q=>itemHtml(q,`<button class="sm" data-del="${esc(q.code)}">外す</button>`)).join(''):'<p class="sub">この1件で最後です。</p>';
+}
+function likeTick(add){
+  const L=S.likes,t=today(),now=Date.now();
+  if(L.day!==t){L.day=t;L.dayCount=0}
+  if(L.hourStart&&now-L.hourStart>36e5){L.hourStart=0;L.hourCount=0}
+  if(add){if(!L.hourStart&&add>0)L.hourStart=now;L.hourCount=Math.max(0,L.hourCount+add);L.dayCount=Math.max(0,L.dayCount+add);save()}
+  $('lHour').textContent=`${L.hourCount}/300`;$('lDay').textContent=`${L.dayCount}/800`;
+  [['lHourBar',L.hourCount/300],['lDayBar',L.dayCount/800]].forEach(([id,r])=>{$(id).style.width=Math.min(100,r*100)+'%';$(id).style.background=r>=.93?'var(--coral)':'var(--lime2)'});
+  $('lReset').textContent=L.hourStart?'この1時間の枠は '+new Date(L.hourStart+36e5).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+' に切り替わり':'押し始めたら+を押して記録';
+}
+
+/* ---------- 分析（CSV） ---------- */
+let csvRows=null;
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))out.push(row);row=[]}else f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
+const FIELDS=[['reward','報酬',[/報酬/,/reward/i,/成果額|成果金額/]],['date','日付',[/注文日|発生日|成果日/,/日付|日時|date/i,/日/]],['name','商品名',[/商品名/,/商品|name/i]],['price','価格',[/価格|単価/,/金額|price/i]],['qty','個数',[/個数|数量|qty/i]]];
+function guess(hd){const used=new Set(),out={};FIELDS.forEach(([k,,res])=>{out[k]=-1;for(const re of res){const i=hd.findIndex((h,j)=>!used.has(j)&&re.test(h));if(i>=0){out[k]=i;used.add(i);break}}});return out}
+$('csvIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();
+  let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\uFFFD')){try{t=new TextDecoder('shift_jis').decode(buf)}catch(_){}}
+  csvRows=parseCSV(t);if(csvRows.length<2){$('csvInfo').textContent='データが見つかりませんでした';return}
+  const hd=csvRows[0];
+  $('mapBox').innerHTML='<p class="sub" style="margin-top:10px">列の対応を確認してください（自動で推測済み）</p><div class="grid g3">'+(()=>{const gs=guess(hd);return FIELDS.map(([k,n])=>{const gi=gs[k];return `<div><label for="map_${k}">${n}</label><select id="map_${k}"><option value="-1">なし</option>${hd.map((h,i)=>`<option value="${i}" ${i===gi?'selected':''}>${esc(h)}</option>`).join('')}</select></div>`}).join('')})()+'</div><div class="btns"><button class="pri" id="mapGo">この対応で取り込む</button></div>';
+  $('mapGo').onclick=importCSV;
+};
+function importCSV(){
+  const ix={};FIELDS.forEach(([k])=>ix[k]=+$('map_'+k).value);
+  if(ix.date<0||ix.reward<0){toast('日付と報酬の列は必須です');return}
+  const num=v=>+String(v||'').replace(/[^\d.\-]/g,'')||0;
+  const rows=csvRows.slice(1).map(r=>{const dm=String(r[ix.date]||'').match(/(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})/);if(!dm)return null;return{date:`${dm[1]}-${dm[2].padStart(2,'0')}-${dm[3].padStart(2,'0')}`,name:ix.name>=0?r[ix.name]:'',price:ix.price>=0?num(r[ix.price]):0,qty:ix.qty>=0?Math.max(1,num(r[ix.qty])):1,reward:num(r[ix.reward])}}).filter(Boolean);
+  const key=x=>x.date+x.name+x.price+x.reward;const seen=new Set(S.sales.map(key));
+  const add=rows.filter(x=>!seen.has(key(x)));S.sales=S.sales.concat(add).slice(-20000);save();
+  $('csvInfo').textContent=`${rows.length}行を読み込み、新しく${add.length}件を追加（重複は除外）。合計${S.sales.length}件。`;$('mapBox').innerHTML='';
+  renderAll();
+}
+function bars(el,data,fmt){const mx=Math.max(...data.map(d=>d[1]),1e-9);$(el).innerHTML=data.map(d=>`<div class="r" title="${esc(d[0])}：${esc(fmt(d[1]))}"><span>${esc(d[0])}</span><i style="width:${Math.max(1,d[1]/mx*100)}%"></i><b>${esc(fmt(d[1]))}</b></div>`).join('')}
+function renderAnalysis(){
+  const sl=S.sales;
+  if(!sl.length){$('aKpi').innerHTML='';['aMonth','aPrice','aWeek','aDay'].forEach(id=>$(id).innerHTML='<p class="sub">CSVを取り込むと表示されます。</p>');$('aInsight').innerHTML='<li>楽天アフィリエイトの成果レポートからCSVをダウンロードして、上で取り込んでください。</li>';return}
+  const tot=sl.reduce((a,x)=>a+x.reward,0),cnt=sl.reduce((a,x)=>a+x.qty,0),cv=cvrInfo();
+  const kp=[['合計報酬',yen(tot)],['売上件数',cnt.toLocaleString()+'件'],['1件あたり',yen(tot/cnt)],['売れる確率',cv.real?cv.v.toFixed(2)+'件/100コレ':'コレ実績不足']];
+  $('aKpi').innerHTML=kp.map(k=>`<div class="card kpi"><p class="sub">${k[0]}</p><div class="mid num">${k[1]}</div></div>`).join('');
+  const bm={};sl.forEach(x=>{const m=x.date.slice(0,7);bm[m]=(bm[m]||0)+x.reward});
+  const ms=Object.keys(bm).sort().slice(-12);const mx=Math.max(...ms.map(k=>bm[k]));
+  colChart('aMonth',ms.map((k,i)=>({l:(+k.slice(5))+'月',v:bm[k],now:i===ms.length-1,t:`${k}：${yen(bm[k])}`})),0);
+  const bands=[['〜999円',0,1000],['1,000〜2,999',1000,3000],['3,000〜4,999',3000,5000],['5,000〜9,999',5000,10000],['10,000円〜',10000,1e12]];
+  const pb=bands.map(([n,a,b])=>{const xs=sl.filter(x=>x.price>=a&&x.price<b);const c=xs.reduce((s,x)=>s+x.qty,0);return[n,c?xs.reduce((s,x)=>s+x.reward,0)/c:0,c]});
+  bars('aPrice',pb.map(p=>[p[0]+`（${p[2]}件）`,p[1]]),yen);
+  const wk=[0,0,0,0,0,0,0];sl.forEach(x=>wk[new Date(x.date+'T00:00').getDay()]+=x.qty);
+  bars('aWeek',['日','月','火','水','木','金','土'].map((w,i)=>[w+'曜',wk[i]]),v=>v+'件');
+  const sp=new Set(),ot=new Set();let sc=0,oc=0;sl.forEach(x=>{const d=+x.date.slice(8);if(d%5===0||d===1||d===18){sc+=x.qty;sp.add(x.date)}else{oc+=x.qty;ot.add(x.date)}});
+  const days=Object.keys(bm).length;const spD=Math.max(1,days*8),otD=Math.max(1,days*22.4);
+  const sR=sc/spD,oR=oc/otD;bars('aDay',[['特売日',sR],['それ以外',oR]],v=>v.toFixed(2)+'件/日');
+  const best=pb.filter(p=>p[2]>=3).sort((a,b)=>b[1]-a[1])[0];
+  const ins=[];
+  if(best)ins.push(`1件あたりの報酬が一番高いのは「${best[0]}」で ${yen(best[1])}。リサーチの価格帯をここに寄せると単価が上がります。`);
+  if(oR>0)ins.push(`特売日はそれ以外の日の約${(sR/oR).toFixed(1)}倍売れています。カレンダーの前日に投稿を厚めに。`);
+  const wb=wk.indexOf(Math.max(...wk));ins.push(`一番売れている曜日は${'日月火水木金土'[wb]}曜日。`);
+  ins.push(personalSeason()?'6か月以上のデータがあるため、あなた自身の季節の波を予測に反映しています。':`月別データが${Object.keys(bm).length}か月分。6か月分たまると、あなた自身の季節指数を予測に使い始めます。`);
+  $('aInsight').innerHTML=ins.map(t=>`<li>${esc(t)}</li>`).join('');
+}
+
+/* ---------- カレンダー ---------- */
+let calM=new Date();calM.setDate(1);
+function evMap(){const ev={};for(const line of(S.events||'').split('\n')){const m=line.match(/(\d{4}-\d{2}-\d{2})\s*[〜~\-ー]\s*(\d{4}-\d{2}-\d{2})\s*(.*)/);if(!m)continue;for(let d=new Date(m[1]+'T00:00');d<=new Date(m[2]+'T00:00');d.setDate(d.getDate()+1))ev[ymd(d)]=(m[3]||'イベント').trim().slice(0,8)}return ev}
+function mark(d,ev){const k=ymd(d),n=d.getDate();if(ev[k])return ev[k];if(n%5===0)return'5と0の日';if(n===1)return'ワンダフル';if(n===18)return'感謝デー';return''}
+function renderCal(){
+  const y=calM.getFullYear(),m=calM.getMonth(),ev=evMap();$('calTitle').textContent=`${y}年${m+1}月`;
+  let h='日月火水木金土'.split('').map(w=>`<div class="h">${w}</div>`).join('');
+  for(let i=0;i<new Date(y,m,1).getDay();i++)h+='<div class="x"></div>';
+  const days=new Date(y,m+1,0).getDate(),t=today();
+  for(let d=1;d<=days;d++){const dt=new Date(y,m,d),mk=mark(dt,ev),nk=mark(new Date(y,m,d+1),ev);h+=`<div class="${mk?'e':nk?'p':''} ${ymd(dt)===t?'t':''}">${d}<small>${esc(mk||(nk?'前日':''))}</small></div>`}
+  $('cal').innerHTML=h;
+}
+
+/* ---------- 設定 ---------- */
+const F=[['sTarget','target',1],['sGoal','goal',1],['sCvr','cvr',1],['sGrowth','growth',1],['sRank','rank'],['sRev','minRev',1],['sApp','appId'],['sKey','accessKey'],['sAff','affId'],['sRoom','myRoom'],['sEnd','endpoint'],['rMin','min',1],['rMax','max',1],['rMode','mode',1]];
+function loadSettings(){F.forEach(([id,k])=>$(id).value=S.settings[k]??'');$('evIn').value=S.events||'';$('origin').textContent=location.origin&&location.origin!=='null'?location.origin:'（ファイルを直接開いています。GitHub Pagesなどに置いてください）';genreSeg()}
+function readSettings(){F.forEach(([id,k,n])=>{const v=$(id).value.trim();S.settings[k]=n?(+v||0):v});if(!S.settings.endpoint)S.settings.endpoint=DEF.settings.endpoint;S.settings.goal=Math.max(1,S.settings.goal);save()}
+$('saveBtn').onclick=()=>{readSettings();renderAll();toast('保存しました')};
+['rMin','rMax','rMode'].forEach(id=>$(id).onchange=()=>{readSettings();score(S.results);renderRes()});
+$('genreSeg').onchange=e=>{const v=[...$('genreSeg').querySelectorAll('input:checked')].map(i=>i.value);if(v.length>4){e.target.checked=false;toast('ジャンルは4つまで');return}S.settings.genres=v;save();renderHome()};
+$('expBtn').onclick=()=>{const c=clone(S);c.settings.accessKey='';$('dataBox').value=JSON.stringify(c);toast('書き出しました')};
+$('impBtn').onclick=()=>{try{const j=JSON.parse($('dataBox').value),k=S.settings.accessKey;S=Object.assign(clone(DEF),j);S.settings=Object.assign(clone(DEF.settings),j.settings||{});if(!S.settings.accessKey)S.settings.accessKey=k;save();loadSettings();renderAll();toast('読み込みました')}catch(e){toast('形式が正しくありません')}};
+let arm=0;$('resetBtn').onclick=()=>{if(Date.now()-arm>3000){arm=Date.now();toast('もう一度押すと全部消えます');return}S=clone(DEF);save();loadSettings();renderAll();toast('消しました')};
+
+/* ---------- イベント ---------- */
+$('runBtn').onclick=research;
+$('sortSel').onchange=renderRes;
+$('demoBtn').onclick=()=>{
+  const b=[['シリコン保存容器 4点セット 電子レンジ対応 食洗機OK',1980,4,4.52,2310,5,'kitchen'],['水切りラック 伸縮 シンク上 ステンレス',3480,6,4.41,1288,1,'kitchen'],['収納ボックス 折りたたみ ふた付き 3個セット',2990,8,4.38,964,2,'storage'],['スチールラック 5段 幅90 キャスター付き',8980,5,4.29,1530,1,'storage'],['冷蔵庫 整理トレー 引き出し式 6個組',3280,10,4.47,522,3,'kitchen'],['回転モップ 替えシート付き フローリング',4580,4,4.12,1701,1,'clean'],['お風呂 カビ取り ジェル 2本セット',1480,9,4.35,3320,2,'clean'],['ハンディクリーナー コードレス 軽量 充電式',5980,5,4.23,3102,10,'clean'],['排水口ネット 120枚 ストッキングタイプ',780,3,4.61,8840,1,'kitchen'],['窓掃除 スクイージー 伸縮 結露取り',1290,9,4.02,198,1,'clean'],['ブックシェルフ 本棚 薄型 幅60',6480,6,4.18,640,1,'storage'],['まな板 抗菌 薄型 3枚セット 色分け',1680,4,4.49,2750,1,'kitchen']];
+  const items=b.map((x,i)=>({code:'sample:'+(1000+i),name:x[0],price:x[1],rate:x[2],review:x[3],reviewCount:x[4],pointRate:x[5],genre:x[6],kw:G(x[6]).kw[0],url:'https://www.rakuten.co.jp/',affUrl:'',img:'',shop:'サンプル'}));
+  items.slice(0,4).forEach((it,i)=>{S.snaps[it.code]=[[Date.now()-7*864e5,it.reviewCount-[60,12,25,90][i]]]});
+  S.onboarded=true;finish(items,true);location.hash='research';
+};
+$('addTop').onclick=()=>{const room=Math.max(0,S.settings.goal*3-S.queue.length);const add=S.results.slice(0,Math.min(room||0,S.results.length)||Math.min(S.settings.goal,S.results.length));add.forEach(addToQueue);S.results=S.results.slice(add.length);save();renderAll();toast(`${add.length}件をルートに追加`);location.hash='route'};
+$('resList').onclick=e=>{const b=e.target.closest('[data-add]');if(!b)return;const it=S.results.splice(+b.dataset.add,1)[0];addToQueue(it);save();renderRes();renderRoute();toast('ルートに追加')};
+$('todayList').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;S.queue=S.queue.filter(q=>q.code!==b.dataset.del);save();renderRoute()};
+$('promptBtn').onclick=()=>{const t=S.queue.slice(0,20);if(!t.length){toast('ルートが空です');return}copy('楽天ROOMに投稿する紹介文を、下の商品ごとに作ってください。\n条件：1行目は読む人が自分ごとにできる一言、本文は3〜4行、最後にハッシュタグ5個。実際に使ったふりや、確かめていない効果は書かない。誇大な表現は避ける。番号ごとに区切って出力。\n\n'+t.map((q,i)=>`${i+1}. ${shortName(q.name)}｜${q.price}円｜レビュー${q.reviewCount}件 平均${q.review}｜ポイント${q.pointRate}倍`).join('\n'))};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>likeTick(+b.dataset.l));
+$('calPrev').onclick=()=>{calM.setMonth(calM.getMonth()-1);renderCal()};
+$('calNext').onclick=()=>{calM.setMonth(calM.getMonth()+1);renderCal()};
+$('evIn').oninput=e=>{S.events=e.target.value;save();renderCal()};
+
+/* ---------- 小窓（ドッキング） ---------- */
+const docks={};
+function openDock(url,kind){
+  if(innerWidth<900)return false;
+  const sw=screen.availWidth||1440,sh=screen.availHeight||900,w=kind==='x'?560:Math.min(560,Math.round(sw*.38));
+  const h=kind==='x'?620:sh,left=(screen.availLeft||0)+sw-w,top=kind==='x'?Math.round((sh-h)/2):0;
+  try{const wn=window.open(url,'korenavi_'+kind,`popup=yes,width=${w},height=${h},left=${left},top=${top}`);if(!wn)return false;docks[kind]=wn;try{wn.focus()}catch(_){};return true}catch(e){return false}
+}
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-dock]');if(!a)return;if(openDock(a.href,a.dataset.dock)){e.preventDefault();toast(a.dataset.dock==='x'?'Xの小窓で開きました':'ROOMの小窓で開きました')}});
+$('dockRoom').onclick=()=>{if(!openDock('https://room.rakuten.co.jp/','room'))location.href='https://room.rakuten.co.jp/'};
+$('dockX').onclick=()=>{if(!openDock('https://x.com/compose/post','x'))location.href='https://x.com/'};
+
+/* ---------- AIの声（タイプ表示） ---------- */
+let typeT;
+function say(t){const el=$('aiMsg');clearInterval(typeT);el.classList.remove('done');if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=t;el.classList.add('done');return}let i=0;el.textContent='';typeT=setInterval(()=>{el.textContent=t.slice(0,++i);if(i>=t.length){clearInterval(typeT);el.classList.add('done')}},22)}
+function aiText(){
+  const m=new Date().getMonth(),f=forecastMonth(0),tg=+S.settings.target||50000;
+  const top=GENRES.slice().sort((a,b)=>b.s[m]-a.s[m])[0],nx=GENRES.slice().sort((a,b)=>(b.s[(m+1)%12]-b.s[m])-(a.s[(m+1)%12]-a.s[m]))[0];
+  const todo=S.queue.filter(q=>q.status==='todo').length,tc=S.posts.filter(p=>p.d===today()).length;
+  let t=`今月の着地予測は${yen(f.v)}、目標の${Math.round(f.v/tg*100)}%です。`;
+  t+=`今いちばん季節の追い風が強いのは「${top.n}」（指数${top.s[m].toFixed(2)}）。来月に向けて伸びるのは「${nx.n}」なので、今のうちに仕込んでおくのがおすすめです。`;
+  t+=todo?` ルートに${todo}件待機中、今日はあと${Math.max(0,S.settings.goal-tc)}件。`:' ルートが空なので、まずリサーチから始めましょう。';
+  if(!cvrInfo().real)t+=' 売上CSVを入れると、予測をあなたの実績で補正します。';
+  return t;
+}
+
+/* ---------- 画面切替 ---------- */
+const ids=VIEWS.map(v=>v[0]);
+function route(){const v=ids.includes(location.hash.slice(1))?location.hash.slice(1):'home';if(v==='home')say(aiText());ids.forEach(x=>$(x).classList.toggle('on',x===v));document.querySelectorAll('[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+function renderAll(){renderHome();renderRes();renderRoute();likeTick(0);renderAnalysis();renderCal()}
+loadSettings();renderAll();route();
+setInterval(()=>likeTick(0),30000);
+}
+</script>
+</body>
+</html>
